@@ -1,0 +1,131 @@
+//@version=5
+indicator("AI Trading Desk - Webhook Sender", overlay=true)
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// INDICATOR SETTINGS
+// ═══════════════════════════════════════════════════════════════════════════════
+i_rsiLen    = input.int(14,        "RSI Length",          group="Indicators")
+i_macdFast  = input.int(12,        "MACD Fast",           group="Indicators")
+i_macdSlow  = input.int(26,        "MACD Slow",           group="Indicators")
+i_macdSig   = input.int(9,         "MACD Signal",         group="Indicators")
+i_bbLen     = input.int(20,        "BB Length",           group="Indicators")
+i_bbMult    = input.float(2.0,     "BB Multiplier",       group="Indicators")
+i_atrLen    = input.int(14,        "ATR Length",          group="Indicators")
+i_adxLen    = input.int(14,        "ADX Length",          group="Indicators")
+i_stochLen  = input.int(14,        "Stochastic Length",   group="Indicators")
+i_stochSmth = input.int(3,         "Stochastic Smooth",   group="Indicators")
+i_ema20Len  = input.int(20,        "EMA 20 Length",       group="EMAs")
+i_ema50Len  = input.int(50,        "EMA 50 Length",       group="EMAs")
+i_ema200Len = input.int(200,       "EMA 200 Length",      group="EMAs")
+i_volSmaLen = input.int(20,        "Volume SMA Length",   group="Volume")
+i_balance   = input.float(10000.0, "Account Balance ($)", group="Risk")
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ON-DEMAND ANALYSIS
+// ═══════════════════════════════════════════════════════════════════════════════
+i_mode = input.string("live", "Mode d'analyse", options=["live", "pre_session"], group="▶ Analyse à la Demande", tooltip="live = signal normal | pre_session = marche ferme, outlook ouverture")
+i_send = input.bool(false, "▶ ENVOYER ANALYSE MAINTENANT", group="▶ Analyse à la Demande", tooltip="Cochez pour declencher. Decochez pour relancer. Laisser coche = analyse a chaque nouvelle bougie")
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CALCULATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+v_ticker   = syminfo.ticker
+v_exchange = syminfo.prefix
+v_tf       = timeframe.period
+
+rsiVal                           = ta.rsi(close, i_rsiLen)
+[macdLine, signalLine, histLine] = ta.macd(close, i_macdFast, i_macdSlow, i_macdSig)
+[bbUpper, bbMiddle, bbLower]     = ta.bb(close, i_bbLen, i_bbMult)
+bbWidth                          = (bbUpper - bbLower) / bbMiddle
+atrVal                           = ta.atr(i_atrLen)
+[diPlus, diMinus, adxVal]        = ta.dmi(i_adxLen, i_adxLen)
+stochK                           = ta.stoch(close, high, low, i_stochLen)
+stochD                           = ta.sma(stochK, i_stochSmth)
+ema20                            = ta.ema(close, i_ema20Len)
+ema50                            = ta.ema(close, i_ema50Len)
+ema200                           = ta.ema(close, i_ema200Len)
+volSMA                           = ta.sma(volume, i_volSmaLen)
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PAYLOAD BUILDING — shared indicator block
+// ═══════════════════════════════════════════════════════════════════════════════
+ind_p1 = ',"indicators":{"rsi":' + str.tostring(math.round(rsiVal, 4)) + ',"macd":' + str.tostring(math.round(macdLine, 6)) + ',"macd_signal":' + str.tostring(math.round(signalLine, 6)) + ',"macd_histogram":' + str.tostring(math.round(histLine, 6))
+ind_p2 = ',"bb_upper":' + str.tostring(math.round(bbUpper, 6)) + ',"bb_middle":' + str.tostring(math.round(bbMiddle, 6)) + ',"bb_lower":' + str.tostring(math.round(bbLower, 6)) + ',"bb_width":' + str.tostring(math.round(bbWidth, 6))
+ind_p3 = ',"atr":' + str.tostring(math.round(atrVal, 8)) + ',"ema_20":' + str.tostring(math.round(ema20, 6)) + ',"ema_50":' + str.tostring(math.round(ema50, 6)) + ',"ema_200":' + str.tostring(math.round(ema200, 6))
+ind_p4 = ',"adx":' + str.tostring(math.round(adxVal, 4)) + ',"stoch_k":' + str.tostring(math.round(stochK, 4)) + ',"stoch_d":' + str.tostring(math.round(stochD, 4)) + ',"volume_sma":' + str.tostring(math.round(volSMA, 2)) + '},"chart_image_base64":null}'
+
+ind_block = ind_p1 + ind_p2 + ind_p3 + ind_p4
+
+// Previous candle (common to both payloads)
+prev_block = ',"previous":{"open":' + str.tostring(math.round(open[1], 8)) + ',"high":' + str.tostring(math.round(high[1], 8)) + ',"low":' + str.tostring(math.round(low[1], 8)) + ',"close":' + str.tostring(math.round(close[1], 8)) + ',"volume":' + str.tostring(math.round(volume[1], 2)) + ',"timestamp":' + str.tostring(time[1]) + '}'
+
+// ── Bar-close payload (analysis_mode = "live") ─────────────────────────────
+bc_head    = '{"symbol":"' + v_ticker + '","exchange":"' + v_exchange + '","timeframe":"' + v_tf + '","analysis_mode":"live","account_balance":' + str.tostring(i_balance)
+bc_current = ',"current":{"open":' + str.tostring(math.round(open, 8)) + ',"high":' + str.tostring(math.round(high, 8)) + ',"low":' + str.tostring(math.round(low, 8)) + ',"close":' + str.tostring(math.round(close, 8)) + ',"volume":' + str.tostring(math.round(volume, 2)) + ',"timestamp":' + str.tostring(time) + '}'
+
+payload_barclose = bc_head + bc_current + prev_block + ind_block
+
+// ── On-demand payload (analysis_mode from input, uses current/forming bar) ──
+od_head    = '{"symbol":"' + v_ticker + '","exchange":"' + v_exchange + '","timeframe":"' + v_tf + '","analysis_mode":"' + i_mode + '","account_balance":' + str.tostring(i_balance)
+od_current = ',"current":{"open":' + str.tostring(math.round(open, 8)) + ',"high":' + str.tostring(math.round(high, 8)) + ',"low":' + str.tostring(math.round(low, 8)) + ',"close":' + str.tostring(math.round(close, 8)) + ',"volume":' + str.tostring(math.round(volume, 2)) + ',"timestamp":' + str.tostring(time) + '}'
+
+payload_ondemand = od_head + od_current + prev_block + ind_block
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ALERTS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// ── 1. Bar-close alert (automatic, unchanged behaviour) ───────────────────────
+alertcondition(barstate.isconfirmed, title="[AUTO] Bar Close → AI Trading Desk", message="")
+
+if barstate.isconfirmed
+    alert(payload_barclose, alert.freq_once_per_bar_close)
+
+// ── 2. On-demand alert (manual toggle or periodic) ────────────────────────────
+//    Fires once per bar when i_send is ON — on the first tick of the current bar.
+//    Leave ON = fires at every bar open  |  Toggle ON/OFF = single on-demand shot.
+alertcondition(i_send and barstate.islast, title="[MANUEL] Analyse immédiate → AI Trading Desk", message="")
+
+// Fire only on the rising edge (moment the checkbox goes from OFF → ON)
+if i_send and not i_send[1]
+    alert(payload_ondemand, alert.freq_all)
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// VISUAL OVERLAYS
+// ═══════════════════════════════════════════════════════════════════════════════
+plot(ema20,  "EMA 20",  color=color.new(color.yellow, 0), linewidth=1)
+plot(ema50,  "EMA 50",  color=color.new(color.orange, 0), linewidth=1)
+plot(ema200, "EMA 200", color=color.new(color.red,    0), linewidth=2)
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// STATUS TABLE
+// ═══════════════════════════════════════════════════════════════════════════════
+var table statusTable = table.new(position.top_right, 2, 10, bgcolor=color.new(color.black, 70), border_width=1)
+
+if barstate.islast
+    // Mode badge
+    modeColor = i_mode == "pre_session" ? color.new(color.blue, 0) : color.new(color.green, 0)
+    modeLabel = i_mode == "pre_session" ? "PRE-SESSION" : "LIVE"
+    sendColor = i_send ? color.new(color.orange, 0) : color.new(color.gray, 50)
+    sendLabel = i_send ? "PRÊT ▶" : "OFF"
+
+    table.cell(statusTable, 0, 0, "AI Trading Desk",  text_color=color.white,  text_size=size.small)
+    table.cell(statusTable, 1, 0, "ACTIVE",           text_color=color.green,  text_size=size.small)
+    table.cell(statusTable, 0, 1, "Mode",             text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 1, modeLabel,          text_color=modeColor,    text_size=size.small)
+    table.cell(statusTable, 0, 2, "Manuel",           text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 2, sendLabel,          text_color=sendColor,    text_size=size.small)
+    table.cell(statusTable, 0, 3, "RSI",              text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 3, str.tostring(math.round(rsiVal, 1)),   text_color=rsiVal > 70 ? color.red : rsiVal < 30 ? color.green : color.white, text_size=size.small)
+    table.cell(statusTable, 0, 4, "ADX",              text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 4, str.tostring(math.round(adxVal, 1)),   text_color=adxVal > 25 ? color.green : color.orange, text_size=size.small)
+    table.cell(statusTable, 0, 5, "MACD Hist",        text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 5, str.tostring(math.round(histLine, 5)), text_color=histLine > 0 ? color.green : color.red, text_size=size.small)
+    table.cell(statusTable, 0, 6, "BB Width",         text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 6, str.tostring(math.round(bbWidth * 100, 2)) + "%", text_color=color.white, text_size=size.small)
+    table.cell(statusTable, 0, 7, "EMA Stack",        text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 7, ema20 > ema50 and ema50 > ema200 ? "BULL" : ema20 < ema50 and ema50 < ema200 ? "BEAR" : "MIXED", text_color=ema20 > ema50 and ema50 > ema200 ? color.green : ema20 < ema50 and ema50 < ema200 ? color.red : color.orange, text_size=size.small)
+    table.cell(statusTable, 0, 8, "Stoch K",          text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 8, str.tostring(math.round(stochK, 1)),   text_color=stochK > 80 ? color.red : stochK < 20 ? color.green : color.white, text_size=size.small)
+    table.cell(statusTable, 0, 9, "ATR",              text_color=color.gray,   text_size=size.small)
+    table.cell(statusTable, 1, 9, str.tostring(math.round(atrVal, 5)),   text_color=color.white, text_size=size.small)

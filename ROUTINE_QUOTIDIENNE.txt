@@ -1,0 +1,115 @@
+================================================================================
+  AI TRADING DESK - ROUTINE QUOTIDIENNE
+================================================================================
+
+
+================================================================================
+  DEMARRAGE (chaque jour)
+================================================================================
+
+METHODE RAPIDE - double-cliquer sur :
+  E:\claude\bot_trading_view_v1\start_bot.bat
+
+  -> 2 fenetres CMD s'ouvrent automatiquement
+  -> Fenetre 1 : serveur Python (titre "TRADING - Serveur Python")
+  -> Fenetre 2 : ngrok tunnel  (titre "TRADING - ngrok tunnel")
+
+!! Ces 2 fenetres doivent rester ouvertes toute la session.
+   Ne les ferme pas.
+
+
+VERIFICATION APRES DEMARRAGE
+------------------------------
+1. Dans la fenetre ngrok, copie l'URL qui commence par https://
+   Exemple : https://abc123.ngrok-free.app
+
+2. Ouvre ton navigateur et va sur :
+   http://localhost:8000/health
+   -> Doit afficher : {"status":"ok","telegram_enabled":true,...}
+
+3. Si l'URL ngrok a CHANGE depuis hier (plan gratuit = URL differente a chaque fois) :
+   -> Va sur TradingView
+   -> Alertes -> ton alerte -> icone crayon (modifier)
+   -> Remplace l'URL webhook par la nouvelle URL :
+      https://[NOUVELLE_URL_NGROK]/webhook/tradingview
+   -> Sauvegarde l'alerte
+
+
+================================================================================
+  ARRET PROPRE (fin de session)
+================================================================================
+
+Dans cet ordre :
+
+1. Fenetre ngrok
+   -> Appuie sur Ctrl+C
+   -> Ferme la fenetre
+
+2. Fenetre serveur Python
+   -> Appuie sur Ctrl+C
+   -> Attends le message "Application shutdown complete"
+   -> Ferme la fenetre
+
+!! Ne ferme pas les fenetres avec la croix rouge sans faire Ctrl+C d'abord.
+   Ca evite de laisser des processus qui tournent en arriere-plan.
+
+
+VERIFIER QU'IL N'Y A PLUS RIEN QUI TOURNE (optionnel)
+-------------------------------------------------------
+Ouvre PowerShell et tape :
+  netstat -ano | findstr :8000
+
+Si la commande ne retourne rien -> tout est bien arrete.
+Si elle retourne une ligne -> un processus tourne encore.
+Pour le forcer a s'arreter, note le numero PID (derniere colonne) et tape :
+  taskkill /PID [numero] /F
+
+
+================================================================================
+  REPRENDRE APRES UNE COUPURE (ngrok ferme accidentellement)
+================================================================================
+
+Si ngrok s'est ferme mais que Python tourne encore :
+  -> Ouvre une nouvelle fenetre CMD
+  -> Tape : ngrok http 8000
+  -> Copie la nouvelle URL et mets a jour l'alerte TradingView
+
+Si Python s'est ferme mais que ngrok tourne encore :
+  -> Ouvre une nouvelle fenetre CMD
+  -> Tape :
+     cd E:\claude\bot_trading_view_v1
+     python main.py
+
+
+================================================================================
+  ASTUCE - URL NGROK FIXE (eviter de mettre a jour TradingView chaque jour)
+================================================================================
+
+Avec le plan gratuit ngrok, l'URL change a chaque redemarrage.
+Pour avoir une URL fixe gratuite :
+  -> Va sur https://ngrok.com
+  -> Dashboard -> "Domains" -> "New Domain"
+  -> ngrok te donne un sous-domaine fixe gratuit
+  -> Lance ngrok avec :  ngrok http --domain=ton-domaine-fixe.ngrok-free.app 8000
+  -> L'URL ne change plus jamais -> plus besoin de mettre a jour TradingView
+
+
+================================================================================
+  RAPPEL DES VALEURS IMPORTANTES
+================================================================================
+
+API_KEY (pour Swagger /docs) :
+  -> Voir fichier .env, ligne API_KEY
+
+WEBHOOK_SECRET (pour TradingView header X-Webhook-Secret) :
+  -> Voir fichier .env, ligne WEBHOOK_SECRET
+
+URL locale du serveur :
+  http://localhost:8000/health
+
+Interface Swagger (test manuel, uniquement en local) :
+  http://localhost:8000/docs
+  !! Fonctionne seulement si DOCS_ENABLED=true dans le .env
+  !! Remettre DOCS_ENABLED=false apres les tests
+
+================================================================================

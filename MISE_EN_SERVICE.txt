@@ -1,0 +1,520 @@
+================================================================================
+  AI TRADING DESK — GUIDE DE MISE EN SERVICE
+  Fichier genere le 2026-03-16
+  Projet : E:\claude\bot_trading_view_v1
+================================================================================
+
+Ce guide couvre tout, dans l'ordre. Suis les etapes une par une.
+Duree estimee : 20 a 30 minutes.
+
+
+================================================================================
+  ETAPE 1 — VERIFIER PYTHON
+================================================================================
+
+Ouvre un terminal (PowerShell ou CMD) et tape :
+
+    python --version
+
+Doit afficher : Python 3.11.x ou superieur.
+
+Si Python n'est pas installe :
+  -> Telecharge sur https://python.org
+  -> Lors de l'installation, COCHE "Add Python to PATH"
+
+
+================================================================================
+  ETAPE 2 — INSTALLER LES DEPENDANCES
+================================================================================
+
+Dans le terminal :
+
+    cd E:\claude\bot_trading_view_v1
+    pip install -r requirements.txt
+
+Attends que tout s'installe (1-2 minutes).
+Ignore les warnings "notice" concernant pip.
+
+
+================================================================================
+  ETAPE 3 — CREER TON BOT TELEGRAM
+================================================================================
+
+3a. Creer le bot
+--------------------
+1. Ouvre Telegram sur ton telephone ou PC
+2. Cherche le contact : @BotFather
+3. Envoie lui le message : /newbot
+4. Il te demande un nom -> tape par exemple : Trading Signals
+5. Il te demande un username -> tape par exemple : mon_trading_signals_bot
+   (doit se terminer par "bot")
+6. BotFather te repond avec un token, exemple :
+      123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   -> COPIE CE TOKEN, tu en as besoin a l'etape 4.
+
+3b. Trouver ton Chat ID
+--------------------
+1. Cherche le contact : @userinfobot
+2. Envoie lui le message : /start
+3. Il te repond avec ton ID, exemple : -1001234567890
+   -> COPIE CET ID, tu en as besoin a l'etape 4.
+
+3c. Activer le bot
+--------------------
+1. Dans Telegram, cherche ton bot par son username
+2. Clique sur "Start" ou envoie /start
+   -> IMPORTANT : sans cette etape, le bot ne peut pas t'envoyer de messages.
+
+
+================================================================================
+  ETAPE 4 — REMPLIR LE FICHIER .env
+================================================================================
+
+Le fichier .env existe deja avec les secrets pre-generes.
+Tu dois juste remplir 3 valeurs.
+
+Ouvre le fichier :
+    E:\claude\bot_trading_view_v1\.env
+
+Cherche ces lignes et remplace-les :
+
+    TELEGRAM_BOT_TOKEN=METS_TON_TOKEN_ICI
+    -> Remplace par le token copie a l'etape 3a
+    -> Exemple : TELEGRAM_BOT_TOKEN=123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxx
+
+    TELEGRAM_CHAT_ID=METS_TON_CHAT_ID_ICI
+    -> Remplace par l'ID copie a l'etape 3b
+    -> Exemple : TELEGRAM_CHAT_ID=-1001234567890
+
+    DEFAULT_ACCOUNT_BALANCE=10000.0
+    -> Remplace par ton vrai capital de trading en dollars
+    -> Exemple : DEFAULT_ACCOUNT_BALANCE=5000.0
+
+Sauvegarde le fichier.
+
+NOTE DE SECURITE :
+  Tes secrets sont deja generes et dans le fichier :
+    WEBHOOK_SECRET = 1d1e8ec98448e809716766798d2b0be16829a5062de5f773b11bcc8a524309ce
+    API_KEY        = 8b85811bf1f83678b3f813910c530b47cdbcebb41ac9b6f1e5879d02d193f830
+  Ne les partage jamais. Ne les mets pas dans un email ou un chat.
+
+
+================================================================================
+  ETAPE 5 — TESTER LE SERVEUR EN LOCAL
+================================================================================
+
+Dans le terminal :
+
+    cd E:\claude\bot_trading_view_v1
+    python main.py
+
+Tu dois voir :
+    INFO | Application startup complete.
+    INFO | Uvicorn running on http://0.0.0.0:8000
+
+Ouvre ton navigateur et va sur :
+    http://localhost:8000/health
+
+Tu dois voir :
+    {"status":"ok","telegram_enabled":true,"signals_stored":0}
+
+Si "telegram_enabled" est false -> verifie le TELEGRAM_BOT_TOKEN dans .env.
+
+Laisse ce terminal ouvert (le serveur doit rester actif).
+
+
+================================================================================
+  ETAPE 6 — TESTER UN SIGNAL COMPLET
+================================================================================
+
+Dans ton navigateur, ouvre l'interface de test :
+    http://localhost:8000/docs
+
+ATTENTION : cette page sera invisible depuis internet grace a l'API_KEY.
+Elle n'est accessible qu'en local.
+
+1. Clique sur POST /analysis/manual
+2. Clique sur "Try it out"
+3. Dans le champ "Request body", colle ce JSON :
+
+{
+  "symbol": "BTCUSDT",
+  "exchange": "BINANCE",
+  "timeframe": "1H",
+  "current": {
+    "open": 82000, "high": 83500, "low": 81800, "close": 83200,
+    "volume": 1500, "timestamp": 1710338400000
+  },
+  "indicators": {
+    "rsi": 58.5, "macd": 120.5, "macd_signal": 95.3,
+    "macd_histogram": 25.2, "ema_20": 82500, "ema_50": 81000,
+    "ema_200": 75000, "atr": 350.0, "adx": 28.5,
+    "bb_upper": 85000, "bb_middle": 82000, "bb_lower": 79000,
+    "bb_width": 0.035, "stoch_k": 65.2, "stoch_d": 58.8,
+    "volume_sma": 1200
+  },
+  "account_balance": 10000
+}
+
+4. Ajoute le header de securite :
+   - Clique sur "Authorize" (cadenas en haut de la page)
+   - Entre ta API_KEY : 8b85811bf1f83678b3f813910c530b47cdbcebb41ac9b6f1e5879d02d193f830
+   - Ou ajoute manuellement le header X-Api-Key dans la requete
+
+5. Clique "Execute"
+
+En 30 a 40 secondes, tu dois :
+  - Voir la reponse JSON avec BUY / SELL / NO_TRADE
+  - Recevoir une notification sur Telegram
+
+Si c'est OK, ton serveur fonctionne parfaitement.
+
+
+================================================================================
+  ETAPE 7 — EXPOSER LE SERVEUR AVEC NGROK
+================================================================================
+
+TradingView a besoin d'une URL publique HTTPS pour envoyer les webhooks.
+
+7a. Installer ngrok
+--------------------
+1. Va sur https://ngrok.com
+2. Cree un compte gratuit
+3. Telecharge ngrok pour Windows
+4. Decompresse le fichier .zip
+5. Place ngrok.exe dans un dossier simple, exemple : C:\ngrok\
+
+6. Configure le token ngrok (affiche dans ton dashboard ngrok apres connexion) :
+   Dans un terminal :
+       C:\ngrok\ngrok.exe config add-authtoken COLLE_TON_TOKEN_NGROK_ICI
+
+7b. Lancer ngrok
+--------------------
+Ouvre un NOUVEAU terminal (garde celui du serveur Python ouvert) et tape :
+
+    C:\ngrok\ngrok.exe http 8000
+
+Tu vas voir quelque chose comme :
+    Forwarding  https://abc123def456.ngrok-free.app -> http://localhost:8000
+
+-> COPIE L'URL HTTPS (celle qui commence par https://)
+-> Exemple : https://abc123def456.ngrok-free.app
+
+IMPORTANT : Cette URL change a chaque redemarrage de ngrok (plan gratuit).
+A chaque fois que tu relances ngrok, tu dois mettre a jour l'alerte TradingView.
+
+Pour une URL fixe permanente :
+  - ngrok Pro : ~8$/mois (URL stable)
+  - VPS cloud (Hetzner, DigitalOcean) : ~5€/mois (URL fixe, plus securise)
+
+
+================================================================================
+  ETAPE 8 — CONFIGURER LA SECURITE RESEAU
+================================================================================
+
+8a. Mettre a jour ALLOWED_HOSTS dans .env
+--------------------
+Maintenant que tu as ton URL ngrok, restreins les connexions :
+
+Ouvre E:\claude\bot_trading_view_v1\.env
+Cherche la ligne :
+    ALLOWED_HOSTS=*
+
+Remplace par (utilise ton vrai sous-domaine ngrok) :
+    ALLOWED_HOSTS=abc123def456.ngrok-free.app,localhost
+
+Redemarre le serveur :
+  - Appuie sur Ctrl+C dans le terminal du serveur
+  - Relance : python main.py
+
+8b. Tester la securite
+--------------------
+Verifie que les headers de securite sont bien appliques.
+Dans un terminal :
+
+    curl -I http://localhost:8000/health
+
+Tu dois voir dans la reponse :
+    x-content-type-options: nosniff
+    x-frame-options: DENY
+    x-xss-protection: 1; mode=block
+    cache-control: no-store
+
+Si tu vois "server: uvicorn" -> ce n'est pas normal, relance le serveur.
+
+
+================================================================================
+  ETAPE 9 — TRADINGVIEW : AJOUTER LE PINE SCRIPT
+================================================================================
+
+9a. Ajouter le script sur ton chart
+--------------------
+1. Ouvre TradingView sur le symbole que tu veux trader
+2. En bas de l'ecran -> clique sur l'onglet "Pine Script Editor"
+3. Efface tout le code existant dans l'editeur
+4. Ouvre le fichier :
+       E:\claude\bot_trading_view_v1\pine_script\webhook_sender.pine
+5. Copie tout le contenu (Ctrl+A puis Ctrl+C)
+6. Colle dans l'editeur TradingView (Ctrl+V)
+7. Clique "Save" -> donne un nom -> "Add to chart"
+
+Tu dois voir sur ton chart :
+  - Les lignes EMA 20 (jaune), EMA 50 (orange), EMA 200 (rouge)
+  - Un tableau en haut a droite avec RSI, ADX, MACD, etc.
+
+9b. Parametrer le script
+--------------------
+Dans le panneau de parametres du script (icone engrenage) :
+  - Account Balance : entre ton capital reel
+  - Les longueurs des indicateurs peuvent rester par defaut
+
+
+================================================================================
+  ETAPE 10 — TRADINGVIEW : CREER L'ALERTE WEBHOOK
+================================================================================
+
+1. Clique sur l'icone Alerte (horloge) dans la barre de droite de TradingView
+2. Clique "+ Create Alert"
+
+3. Remplis les champs :
+
+   CONDITION :
+     - Premier menu : selectionne "AI Trading Desk - Webhook Sender"
+     - Deuxieme menu : selectionne "Bar Close - Send to AI Trading Desk"
+
+   FREQUENCE :
+     - Selectionne : "Once Per Bar Close"
+       (IMPORTANT : pas "Once Per Bar" ni "Every time")
+
+   ACTIONS - NOTIFICATIONS :
+     - Coche "Webhook URL"
+     - Dans le champ URL, entre :
+           https://TON_URL_NGROK/webhook/tradingview
+       Exemple : https://abc123def456.ngrok-free.app/webhook/tradingview
+
+   MESSAGE :
+     - Laisse le champ completement VIDE
+       Le Pine Script remplit le message automatiquement.
+
+   NOM DE L'ALERTE :
+     - Donne un nom clair, exemple : "AI Trading - BTCUSDT 1H"
+
+4. Clique "Create"
+
+SECURITE - Ajouter le header webhook :
+  Si tu as TradingView Pro ou superieur :
+    -> Dans les parametres avances de l'alerte, ajoute le header :
+       Nom  : X-Webhook-Secret
+       Valeur : 1d1e8ec98448e809716766798d2b0be16829a5062de5f773b11bcc8a524309ce
+
+  Si tu as TradingView gratuit :
+    -> Le header n'est pas supporté, mais le serveur accepte quand meme
+       (le secret est en mode permissif jusqu'a ce que tu passes Pro)
+
+
+================================================================================
+  ETAPE 11 (OPTIONNEL) — ACTIVER LA VISION PAR SCREENSHOT
+================================================================================
+
+Cette fonctionnalite permet a Claude d'analyser VISUELLEMENT ton chart
+en capturant automatiquement une capture d'ecran a chaque signal.
+
+Condition : TradingView doit etre visible et non minimise sur ton ecran.
+
+Pour activer :
+1. Ouvre E:\claude\bot_trading_view_v1\.env
+2. Change ces lignes :
+       SCREENSHOT_ENABLED=false
+   par :
+       SCREENSHOT_ENABLED=true
+       SCREENSHOT_MONITOR=1        (1 = ecran principal, 2 = ecran secondaire)
+       SCREENSHOT_REGION=          (vide = tout l'ecran)
+
+Pour cadrer precisement sur TradingView (recommande) :
+  Si TradingView occupe toute la fenetre sur un ecran 1920x1080 :
+       SCREENSHOT_REGION=0,0,1920,1080
+
+  Si TradingView est sur la moitie gauche d'un ecran 1920x1080 :
+       SCREENSHOT_REGION=0,0,960,1080
+
+3. Redemarre le serveur : Ctrl+C puis python main.py
+
+
+================================================================================
+  ETAPE 12 — VERIFICATION FINALE
+================================================================================
+
+Checklist avant de lancer en production :
+
+[ ] python main.py demarre sans erreur
+[ ] http://localhost:8000/health repond {"status":"ok"}
+[ ] ngrok tourne et affiche une URL https://
+[ ] Le test manuel (etape 6) a genere un signal ET une notif Telegram
+[ ] L'alerte TradingView est creee avec la bonne URL ngrok
+[ ] Tu as ferme /docs en production (automatique si API_KEY est remplie)
+
+Pour verifier que la securite fonctionne :
+  Essaie d'appeler le webhook sans le bon secret -> doit repondre 401
+  Essaie d'appeler /analysis/history sans API_KEY -> doit repondre 401
+
+
+================================================================================
+  DEMARRAGE QUOTIDIEN
+================================================================================
+
+A chaque fois que tu veux utiliser le bot, lance ces 2 commandes
+dans 2 terminaux differents :
+
+TERMINAL 1 — Serveur :
+    cd E:\claude\bot_trading_view_v1
+    python main.py
+
+TERMINAL 2 — Tunnel internet :
+    C:\ngrok\ngrok.exe http 8000
+
+Si l'URL ngrok a change (plan gratuit) :
+  -> Copie la nouvelle URL https://
+  -> Va dans TradingView -> Alertes -> ton alerte -> Modifier
+  -> Mets a jour le Webhook URL
+  -> Sauvegarde
+
+
+================================================================================
+  COMPRENDRE LES NOTIFICATIONS TELEGRAM
+================================================================================
+
+Signal d'achat :
+    SIGNAL: BUY BTCUSDT (1H)
+    Entry:     83200
+    Stop Loss: 82675
+    TP1:       84250
+    TP2:       84988
+    Size:      2.8%   R:R 2.0x
+    Confidence: 72%
+    Agents: BUY 4 | SELL 0 | NO_TRADE 1
+
+    -> Entre LONG au prix indique
+    -> Mets le stop loss au prix indique
+    -> Prends les profits a TP1 (50%) et TP2 (50%)
+    -> Risque 2.8% de ton capital sur ce trade
+
+Pas de signal :
+    SIGNAL: NO_TRADE BTCUSDT (1H)
+    -> Ne fais rien, attends la prochaine bougie
+
+Les filtres automatiques (aucune action requise) :
+    Le systeme bloque automatiquement :
+    - Forex pendant la session Asie (mauvaise liquidite)
+    - Marches choppy (ADX trop bas)
+    - RSI en zone extreme (>85 ou <15)
+    - Volume trop faible (<30% de la moyenne)
+    - Weekend pour forex et indices
+
+
+================================================================================
+  PROBLEMES COURANTS
+================================================================================
+
+Pas de message Telegram
+  -> Verifie TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID dans .env
+  -> Assure-toi d'avoir envoye /start a ton bot
+  -> Regarde les logs du serveur pour un message d'erreur
+
+TradingView repond 401 Unauthorized
+  -> Verifie que WEBHOOK_SECRET dans .env correspond au header
+     X-Webhook-Secret configure dans l'alerte TradingView
+
+TradingView repond 404 ou connection refused
+  -> Verifie que ngrok tourne bien
+  -> Verifie que l'URL dans l'alerte est correcte (https://)
+
+Toujours NO_TRADE meme sur de bons setups
+  -> Dans .env, baisse ces valeurs :
+     MIN_AGENT_CONSENSUS=3     (au lieu de 4)
+     MIN_WEIGHTED_CONFIDENCE=0.50  (au lieu de 0.55)
+  -> Redemarre le serveur
+
+Erreur "bash.exe not found"
+  -> Dans .env, verifie :
+     GIT_BASH_PATH=C:\Windows\System32\bash.exe
+  -> Si ce chemin n'existe pas, installe Git pour Windows
+     https://git-scm.com/downloads/win
+     Puis change pour :
+     GIT_BASH_PATH=C:\Program Files\Git\bin\bash.exe
+
+URL ngrok expiree
+  -> Relance ngrok, copie la nouvelle URL
+  -> Mets a jour l'alerte TradingView avec la nouvelle URL
+
+Screenshot noir ou rate
+  -> TradingView doit etre visible sur l'ecran (non minimise)
+  -> Verifie SCREENSHOT_MONITOR=1 (ou 2 si ecran secondaire)
+
+Le serveur plante au demarrage
+  -> Lance : pip install -r requirements.txt
+  -> Verifie que Python 3.11+ est installe
+
+
+================================================================================
+  SECURITE — RAPPEL DES SECRETS
+================================================================================
+
+WEBHOOK_SECRET (a coller dans TradingView alerte, header X-Webhook-Secret) :
+  1d1e8ec98448e809716766798d2b0be16829a5062de5f773b11bcc8a524309ce
+
+API_KEY (a utiliser pour les appels manuels, header X-Api-Key) :
+  8b85811bf1f83678b3f813910c530b47cdbcebb41ac9b6f1e5879d02d193f830
+
+REGLES DE SECURITE :
+  - Ne partage jamais ces secrets (pas de screenshot, pas de chat, pas d'email)
+  - Si tu penses qu'ils ont ete exposes, regenere-les :
+      python -c "import secrets; print(secrets.token_hex(32))"
+    Puis mets a jour le .env et l'alerte TradingView.
+  - Ne commite jamais le fichier .env sur GitHub
+
+
+================================================================================
+  ARCHITECTURE RESUMEE
+================================================================================
+
+Quand une bougie se ferme sur TradingView :
+
+  1. Pine Script envoie automatiquement les donnees OHLC + indicateurs
+     vers : https://TON_URL/webhook/tradingview
+
+  2. Le serveur verifie la securite :
+     - Secret webhook valide ?          -> sinon 401
+     - Trop de requetes ?               -> sinon 429
+     - Payload trop grand ?             -> sinon 413
+
+  3. Filtres automatiques (instant, sans appel Claude) :
+     - Bon marche ? (crypto/forex/indice detecte auto)
+     - Bonne session ? (forex bloque en Asie, etc.)
+     - ADX suffisant ? (pas de marche choppy)
+     - RSI raisonnable ? (pas d'extremes)
+     - Volume suffisant ?
+
+  4. Screenshot automatique de ton ecran TradingView (si active)
+
+  5. 5 agents Claude analysent EN PARALLELE (~30 secondes) :
+     - DataAnalysis      : OHLC, EMAs, momentum statistique
+     - ChartVision       : analyse visuelle du screenshot
+     - MarketStructure   : support/resistance, structure HH/HL
+     - MomentumVolatility: RSI, MACD, ADX, Stochastique, BB
+     - MacroContext      : session, classe d'actif, EMA200
+
+  6. Vote pondere -> decision finale BUY / SELL / NO_TRADE
+
+  7. Risk Management calcule :
+     - Prix d'entree
+     - Stop Loss (1.5 x ATR)
+     - TP1 (2x risque) et TP2 (3x risque)
+     - Taille de position (1% du capital risque)
+
+  8. Notification Telegram avec tous les details
+
+  9. Toi : tu passes l'ordre sur TradingView.
+
+================================================================================
+  FIN DU GUIDE
+================================================================================
