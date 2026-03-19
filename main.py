@@ -142,6 +142,12 @@ async def start_background_tasks():
         )
     )
 
+    # Warn loudly if running with insecure defaults
+    if settings.webhook_secret in ("", "change-me", "change-me-to-a-strong-secret"):
+        logger.warning("⚠️  WEBHOOK_SECRET is not set — webhook authentication is DISABLED")
+    if not settings.telegram_bot_token:
+        logger.warning("⚠️  TELEGRAM_BOT_TOKEN not configured — notifications disabled")
+
     logger.info("AI Trading Desk started — security middleware active")
 
 

@@ -55,7 +55,12 @@ class PositionStore:
         except Exception as exc:
             logger.error("PositionStore persist failed: %s", exc)
 
+    _MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
+
     def _load(self) -> None:
+        if self._path.stat().st_size > self._MAX_FILE_SIZE:
+            logger.error("positions.json exceeds 50 MB — skipping load to prevent memory exhaustion")
+            return
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
             for item in data:

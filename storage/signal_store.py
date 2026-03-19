@@ -18,8 +18,13 @@ class SignalStore:
         self._persist_path = Path(persist_path) if persist_path else None
         self._load_from_disk()
 
+    _MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB — refuse to load bloated/corrupt files
+
     def _load_from_disk(self) -> None:
         if not self._persist_path or not self._persist_path.exists():
+            return
+        if self._persist_path.stat().st_size > self._MAX_FILE_SIZE:
+            logger.error("signals.json exceeds 50 MB — skipping load to prevent memory exhaustion")
             return
         try:
             data = json.loads(self._persist_path.read_text(encoding="utf-8"))

@@ -34,13 +34,23 @@ _SECURITY_HEADERS = {
 }
 
 
+# IPs of known reverse proxies trusted to set X-Forwarded-For correctly.
+# ngrok forwards requests via loopback. Add your VPS/load balancer IPs if needed.
+_TRUSTED_PROXIES = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+
+
 def _get_client_ip(request: Request) -> str:
-    """Extract real IP, respecting X-Forwarded-For from ngrok/reverse proxy."""
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        # Take the first (original client) IP
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """
+    Extract real client IP.
+    Only trusts X-Forwarded-For when the direct connection comes from a known proxy.
+    This prevents IP spoofing via a forged X-Forwarded-For header.
+    """
+    direct_ip = request.client.host if request.client else "unknown"
+    if direct_ip in _TRUSTED_PROXIES:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return direct_ip
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

@@ -73,7 +73,7 @@ async def _run_analysis(
         logger.error("[TelegramListener] analysis failed for %s %s: %s", symbol, timeframe, e)
         await bot.send_message(
             chat_id=chat_id,
-            text=f"❌ <b>Analysis failed for {symbol} {timeframe}:</b>\n<code>{e}</code>",
+            text=f"❌ <b>Analyse échouée pour {symbol} {timeframe}</b> — vérifier les logs serveur.",
             parse_mode="HTML",
         )
 
@@ -141,9 +141,13 @@ def _make_analyse_handler(
             return
 
         # Parse args: SYMBOL TIMEFRAME [pre_session]
-        symbol = args[0].upper()
+        symbol = args[0].upper().strip()
         timeframe = args[1].lower() if len(args) >= 2 else "1h"
         mode = "pre_session" if len(args) >= 3 and "pre" in args[2].lower() else "live"
+
+        if not re.match(r"^[A-Z0-9]{1,20}([=\-/]?[A-Z0-9]{1,10})?$", symbol):
+            await update.message.reply_text("❌ Symbole invalide.", parse_mode="HTML")
+            return
 
         mode_label = "🔭 Pre-session outlook" if mode == "pre_session" else "📊 Live analysis"
         await update.message.reply_text(
